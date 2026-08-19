@@ -27,6 +27,54 @@ from mcmc_core import (
 )
 
 
+def draw_safe_prior_param_samples(bounds, cfg, rng, n_target, max_pump_rate, max_grid_points=200_000, well_loss_cap_ft=None, fixed_ln_sigma=None):
+    """Draw parameter sets uniformly from the prior box (bounds.py), filtering out two
+    kinds of numerically/physically degenerate draws:
+
+    1. make_tvec() spaces its time grid at dt = r^2*S/(16*T), so corners of a wide uniform
+       prior box with tiny S and huge T demand hundreds of millions of points (multi-GB
+       arrays).
+    2. The nonlinear well-loss term C*Q^p (fun_pump) can predict a drawdown many orders
+       of magnitude larger than the well is even deep when the prior draws a large loss
+       exponent p together with a non-negligible coefficient C — a physically absurd
+       combination that would otherwise blow the resulting cost out to ~1e15+ $k/yr and
+       swamp every downstream plot axis.
+
+    fixed_ln_sigma, if given, overrides the last column (ln of the observation-noise
+    scale) with a single fixed value instead of drawing it from bounds.py. That bound
+    (-10 to 5, i.e. a noise multiplier from ~5e-5x to ~148x the model signal) is sized
+    for MCMC search convenience, not as a genuine prior belief about measurement/model
+    noise -- reused verbatim in the forward-sampled "prior", it lets noise draws flip
+    the sign of predicted drawdown, producing negative "costs" that get floored to zero
+    (an artificial spike at $0) and a physically-absurd tail at the other extreme. ln_sigma
+    is a nuisance parameter about instrument/model noise, not a hydrogeological unknown,
+    so pinning it (typically at the posterior median) isolates the prior comparison to
+    the actual hydraulic uncertainty (S, T, well-loss) the analysis is about.
+    """
+    if well_loss_cap_ft is None:
+        well_loss_cap_ft = 5.0 * cfg.d_total_well
+    n_params = len(bounds.lower_bound)
+    accepted = np.empty((0, n_params))
+    max_total_draws = n_target * 2000
+    total_drawn = 0
+    while accepted.shape[0] < n_target and total_drawn < max_total_draws:
+        batch_size = max(n_target * 10, 5000)
+        batch = rng.uniform(bounds.lower_bound, bounds.upper_bound, size=(batch_size, n_params))
+        if fixed_ln_sigma is not None:
+            batch[:, -1] = fixed_ln_sigma
+        total_drawn += batch_size
+        S, T = batch[:, 0], batch[:, 1]
+        dt = cfg.r**2 * S / 16.0 / T
+        ntpoints = 1 + np.ceil(1.2 * cfg.pump_duration / dt)
+        C, p = np.exp(batch[:, 2]), batch[:, 3]
+        well_loss_ft = C * max_pump_rate**p
+        valid = (ntpoints <= max_grid_points) & (well_loss_ft <= well_loss_cap_ft)
+        accepted = np.vstack([accepted, batch[valid]])
+    if accepted.shape[0] < n_target:
+        print(f"  Warning: only {accepted.shape[0]}/{n_target} prior draws passed the physical sanity filters.")
+    return accepted[:n_target]
+
+
 def run_pump_rate_sweep_predictions(cfg, n_samp=400):
     print("--------------------------------------------------------------------------")
     print("Setting up posterior pump-rate sweep (dewatering synthetic example) ...")
@@ -158,7 +206,128 @@ def run_pump_rate_sweep_predictions(cfg, n_samp=400):
         "energy_q10_kwh": energy_deciles_kwh[:, 0],
         "energy_q50_kwh": energy_deciles_kwh[:, 4],
         "energy_q90_kwh": energy_deciles_kwh[:, 8],
+        # Posterior median of ln(sigma), the observation-noise scale (last MCMC parameter).
+        # Used to pin the prior's noise term (see draw_safe_prior_param_samples) instead of
+        # drawing it from the full MCMC search box, which is sized for search convenience,
+        # not as a genuine prior belief about measurement/model noise.
+        "posterior_ln_sigma_median": float(np.median(flat_samples[:, -1])),
+        # Subsampled posterior chain (S, T, ln(C), p) for parameter-distribution plots.
+        "posterior_param_subsample": flat_samples[
+            np.random.default_rng(0).choice(len(flat_samples), size=min(3000, len(flat_samples)), replace=False), :4
+        ],
     }
+
+
+def run_prior_pump_rate_sweep_predictions(cfg, bounds, sweep_results, n_samp=2000):
+    """Prior-predictive analogue of run_pump_rate_sweep_predictions.
+
+    Reuses the posterior sweep's pump rates so the two are directly comparable, but draws
+    parameters from the uninformed uniform prior (bounds.py) instead of the MCMC posterior.
+    The observation-noise scale (ln_sigma, the last parameter) is pinned at the posterior
+    median rather than drawn from its own MCMC-search bound -- see draw_safe_prior_param_samples
+    for why the raw bound is unsuitable as a genuine prior over noise.
+
+    The prior's success/failure probability sits in the uncertain 0.4-0.9 range across its
+    *entire* rate domain (an uninformative prior barely distinguishes between rates),
+    unlike the posterior which is usually pinned near 0 or 1 except in a narrow crossover
+    band. Binomial sampling variance p*(1-p)/n is maximized at p=0.5, so the same n_samp
+    that looks smooth for the posterior looks visibly noisier here. We compensate with (1)
+    a larger default n_samp and (2) common random numbers: sample_annual_power_energy_costs
+    internally bootstraps a fresh random subset of prior_param_samples on every call, so
+    reusing an independently-advancing rng across rates adds spurious rate-to-rate
+    decorrelation on top of ordinary sampling noise. Re-seeding an identical rng before each
+    rate's call instead ties every rate to the *same* underlying draws (and the same noise
+    realization), isolating the true, smooth sensitivity of cost to pump rate.
+    """
+    print("--------------------------------------------------------------------------")
+    print("Setting up prior (uninformed) pump-rate sweep ...")
+
+    pump_rates = sweep_results["pump_rates_ft3_day"]
+    annual_volume_million_m3 = sweep_results["annual_volume_million_m3"]
+
+    prior_rng = np.random.default_rng(11)
+    prior_param_samples = draw_safe_prior_param_samples(
+        bounds, cfg, prior_rng, n_target=n_samp, max_pump_rate=pump_rates[-1],
+        fixed_ln_sigma=sweep_results.get("posterior_ln_sigma_median"),
+    )
+    n_prior = prior_param_samples.shape[0]
+
+    common_random_seed = 12345
+    annual_cost_samples_usd = np.zeros((len(pump_rates), n_prior))
+    for i, pump_rate in enumerate(pump_rates):
+        common_rng = np.random.default_rng(common_random_seed)
+        _, _, annual_costs = sample_annual_power_energy_costs(
+            prior_param_samples, cfg.r, pump_rate, cfg, n_samp=n_prior, rng=common_rng
+        )
+        annual_cost_samples_usd[i, :] = annual_costs
+
+    # sample_annual_power_energy_costs perturbs the predicted drawdown by
+    # exp(ln_sigma)*model_dd*N(0,1) (mcmc_core.py). With ln_sigma pinned at the posterior
+    # median above (instead of roaming the raw prior bound up to exp(5)~148x model_dd),
+    # this noise term no longer flips the sign of predicted drawdown in practice, but the
+    # floor is kept as a defensive backstop since cost can't physically be negative.
+    annual_cost_samples_usd = np.maximum(annual_cost_samples_usd, 0.0)
+
+    cost_deciles_kusd = np.percentile(annual_cost_samples_usd / 1.0e3, [10, 50, 90], axis=1)
+
+    return {
+        "pump_rates_ft3_day": pump_rates,
+        "annual_volume_million_m3": annual_volume_million_m3,
+        "annual_cost_samples_usd": annual_cost_samples_usd,
+        "cost_q10_kusd": cost_deciles_kusd[0],
+        "cost_q50_kusd": cost_deciles_kusd[1],
+        "cost_q90_kusd": cost_deciles_kusd[2],
+    }
+
+
+def plot_annual_total_cost_vs_rate_with_prior(sweep_results, prior_sweep_results):
+    """Overlay the prior and posterior annual-cost-vs-rate bands on one figure."""
+    vol = sweep_results["annual_volume_million_m3"]
+    post_q10, post_q50, post_q90 = (
+        sweep_results["cost_q10_kusd"],
+        sweep_results["cost_q50_kusd"],
+        sweep_results["cost_q90_kusd"],
+    )
+    prior_q10, prior_q50, prior_q90 = (
+        prior_sweep_results["cost_q10_kusd"],
+        prior_sweep_results["cost_q50_kusd"],
+        prior_sweep_results["cost_q90_kusd"],
+    )
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharex=True)
+
+    axes[0].fill_between(vol, prior_q10, prior_q90, color="lightgrey", alpha=0.6, label="Prior 10-90% range")
+    axes[0].plot(vol, prior_q50, color="grey", lw=2, ls="--", label="Prior median")
+    axes[0].fill_between(vol, post_q10, post_q90, color="C0", alpha=0.25, label="Posterior 10-90% range")
+    axes[0].plot(vol, post_q50, color="C0", lw=2, label="Posterior median")
+    axes[0].set_xlabel("Production Rate (million m^3/yr)")
+    axes[0].set_ylabel("Estimated Costs ($k/yr)")
+    axes[0].set_title("Linear scale")
+    axes[0].grid(alpha=0.25)
+    axes[0].legend()
+
+    prior_q10_log = np.maximum(prior_q10, 1e-9)
+    prior_q50_log = np.maximum(prior_q50, 1e-9)
+    prior_q90_log = np.maximum(prior_q90, 1e-9)
+    post_q10_log = np.maximum(post_q10, 1e-9)
+    post_q50_log = np.maximum(post_q50, 1e-9)
+    post_q90_log = np.maximum(post_q90, 1e-9)
+
+    axes[1].fill_between(vol, prior_q10_log, prior_q90_log, color="lightgrey", alpha=0.6, label="Prior 10-90% range")
+    axes[1].plot(vol, prior_q50_log, color="grey", lw=2, ls="--", label="Prior median")
+    axes[1].fill_between(vol, post_q10_log, post_q90_log, color="C0", alpha=0.25, label="Posterior 10-90% range")
+    axes[1].plot(vol, post_q50_log, color="C0", lw=2, label="Posterior median")
+    axes[1].set_yscale("log")
+    axes[1].set_xlabel("Production Rate (million m^3/yr)")
+    axes[1].set_ylabel("Estimated Costs ($k/yr)")
+    axes[1].set_title("Log scale")
+    axes[1].grid(alpha=0.25, which="both")
+    axes[1].legend()
+
+    fig.suptitle("Annual Total Cost vs Rate: Prior vs Posterior")
+    fig.tight_layout()
+    plt.savefig("annual_total_cost_vs_rate_prior.svg")
+    plt.show()
 
 
 def run_volume_price_risk_analysis(
@@ -166,6 +335,8 @@ def run_volume_price_risk_analysis(
     price_threshold_kusd,
     target_annual_volume_million_m3,
     n_price_levels=60,
+    output_suffix="",
+    distribution_label="Posterior",
 ):
     annual_volume_million_m3 = sweep_results["annual_volume_million_m3"]
     annual_cost_samples_kusd = sweep_results["annual_cost_samples_usd"] / 1.0e3
@@ -186,7 +357,7 @@ def run_volume_price_risk_analysis(
     target_success = success_prob[target_idx]
     target_risk = failure_risk[target_idx]
 
-    print("Volume-price risk summary:")
+    print(f"{distribution_label} volume-price risk summary:")
     print(f"  Price threshold: {price_threshold_kusd:.1f} $k/yr")
     print("  Target volume checks (requested -> modeled):")
     for req_v, model_v, p_succ, p_fail in zip(requested_target_volumes, target_volume, target_success, target_risk):
@@ -197,7 +368,7 @@ def run_volume_price_risk_analysis(
         )
 
     np.savetxt(
-        "volume_price_risk_summary.txt",
+        f"volume_price_risk_summary{output_suffix}.txt",
         np.column_stack([annual_volume_million_m3, success_prob, failure_risk]),
         header=(
             "annual_volume_million_m3_per_year "
@@ -207,7 +378,7 @@ def run_volume_price_risk_analysis(
     )
 
     np.savetxt(
-        "volume_price_target_risk_summary.txt",
+        f"volume_price_target_risk_summary{output_suffix}.txt",
         np.column_stack([requested_target_volumes, target_volume, target_success, target_risk]),
         header=(
             "requested_target_volume_million_m3_per_year "
@@ -217,8 +388,16 @@ def run_volume_price_risk_analysis(
         ),
     )
 
-    price_min = np.min(annual_cost_samples_kusd)
-    price_max = np.max(annual_cost_samples_kusd)
+    # Percentile-based (rather than raw min/max) bounds, anchored to the price threshold:
+    # a wide/uninformed prior can predict a physically-absurd well loss or noise draw
+    # (large p exponent, or large ln(sigma) flipping the sign of the cost), which would
+    # otherwise blow out the price axis by orders of magnitude in either direction and
+    # squash the informative region into a sliver. Annual cost can't be negative in
+    # reality, so floor at zero.
+    price_min = max(0.0, np.percentile(annual_cost_samples_kusd, 0.5))
+    price_max = min(np.percentile(annual_cost_samples_kusd, 99.5), 20.0 * price_threshold_kusd)
+    if price_max <= price_min:
+        price_min, price_max = 0.0, 2.0 * price_threshold_kusd
     price_levels_kusd = np.linspace(price_min, price_max, n_price_levels)
     prob_grid = np.zeros((len(price_levels_kusd), len(annual_volume_million_m3)))
     for i, level in enumerate(price_levels_kusd):
@@ -263,8 +442,9 @@ def run_volume_price_risk_analysis(
     axes[1].grid(alpha=0.25)
     axes[1].legend()
 
+    fig.suptitle(f"{distribution_label} Volume-Price Risk Analysis")
     fig.tight_layout()
-    plt.savefig("volume_price_risk_analysis.svg")
+    plt.savefig(f"volume_price_risk_analysis{output_suffix}.svg")
     plt.show()
 
     return {
@@ -318,7 +498,7 @@ def compute_deterministic_sweep(cfg, pump_rates):
     return det_cost_kusd, det_energy_mwh, map_params
 
 
-def plot_deterministic_vs_probabilistic(sweep_results, det_cost_kusd, det_energy_mwh):
+def plot_deterministic_vs_probabilistic(sweep_results, det_cost_kusd, det_energy_mwh, cfg, bounds):
     """Overlay the MAP (deterministic) line on the MCMC probabilistic bands."""
     vol = sweep_results["annual_volume_million_m3"]
     q10 = sweep_results["cost_q10_kusd"]
@@ -357,15 +537,51 @@ def plot_deterministic_vs_probabilistic(sweep_results, det_cost_kusd, det_energy
     n_vol = len(vol)
     target_idxs = [n_vol // 4, n_vol // 2, 3 * n_vol // 4]
 
+    prior_rng = np.random.default_rng(7)
+
+    # Prior parameter draws don't depend on the pump rate, so draw them once and reuse
+    # across the three target rates below. Filter using the largest of the three rates,
+    # since the well-loss sanity bound only gets harder to satisfy at higher pump rates.
+    prior_param_samples = draw_safe_prior_param_samples(
+        bounds, cfg, prior_rng, n_target=5000, max_pump_rate=sweep_results["pump_rates_ft3_day"][target_idxs[-1]],
+        fixed_ln_sigma=sweep_results.get("posterior_ln_sigma_median"),
+    )
+    n_prior = prior_param_samples.shape[0]
+
+    # Cache each target rate's prior cost samples so the overlay figure below can reuse
+    # them instead of re-running the (relatively expensive) forward model.
+    prior_cost_kusd_by_idx = {}
+
     fig2, axes2 = plt.subplots(1, 3, figsize=(13, 4))
     for ax, idx in zip(axes2, target_idxs):
         samples = annual_cost_samples_kusd[idx, :]
         p10, p50, p90 = np.percentile(samples, [10, 50, 90])
         det_val = det_cost_kusd[idx]
-        ax.hist(samples, bins=30, color="C0", alpha=0.6, density=True, label="MCMC samples")
-        ax.axvline(det_val, color="C3", lw=2, ls="--", label=f"MAP: {det_val:.1f} $k/yr")
-        ax.axvline(p50, color="C0", lw=1.5, label=f"MCMC P50: {p50:.1f} $k/yr")
-        ax.axvspan(p10, p90, color="C0", alpha=0.15, label="MCMC 10–90%")
+
+        # Prior predictive cost samples: push the prior parameter draws through the same
+        # forward model used for the posterior samples, at this target's pump rate.
+        _, _, prior_cost_usd = sample_annual_power_energy_costs(
+            prior_param_samples,
+            cfg.r,
+            sweep_results["pump_rates_ft3_day"][idx],
+            cfg,
+            n_samp=n_prior,
+            rng=prior_rng,
+        )
+        prior_cost_kusd = prior_cost_usd / 1.0e3
+        prior_cost_kusd_by_idx[idx] = prior_cost_kusd
+
+        xlo = min(samples.min(), det_val)
+        xhi = max(samples.max(), det_val)
+        pad = 0.05 * (xhi - xlo)
+        xlo, xhi = xlo - pad, xhi + pad
+
+        ax.hist(prior_cost_kusd, bins=30, range=(xlo, xhi), color="lightgrey", alpha=0.7, density=True, label="Prior", zorder=1)
+        ax.hist(samples, bins=30, range=(xlo, xhi), color="C0", alpha=0.6, density=True, label="MCMC samples", zorder=2)
+        ax.axvline(det_val, color="C3", lw=2, ls="--", label=f"MAP: {det_val:.1f} $k/yr", zorder=3)
+        ax.axvline(p50, color="C0", lw=1.5, label=f"MCMC P50: {p50:.1f} $k/yr", zorder=3)
+        ax.axvspan(p10, p90, color="C0", alpha=0.15, label="MCMC 10–90%", zorder=0)
+        ax.set_xlim(xlo, xhi)
         ax.set_xlabel("Annual Cost ($k/yr)")
         ax.set_ylabel("Probability density")
         ax.set_title(f"Rate ≈ {vol[idx]:.2f} Mm³/yr")
@@ -374,6 +590,36 @@ def plot_deterministic_vs_probabilistic(sweep_results, det_cost_kusd, det_energy
     fig2.suptitle("Cost Uncertainty at Selected Production Rates", fontsize=11)
     fig2.tight_layout()
     plt.savefig("cost_uncertainty_at_targets.svg")
+    plt.show()
+
+    # Overlaid histograms — all three rates on one axis. Base the shared x-range on the
+    # (well-behaved) posterior samples: the diffuse prior can occasionally predict a
+    # physically-absurd well loss (large p exponent x sizeable pump rate) that would
+    # otherwise blow out the axis by orders of magnitude and hide everything else.
+    all_posterior_samples = np.concatenate([annual_cost_samples_kusd[idx, :] for idx in target_idxs])
+    xlo, xhi = np.percentile(all_posterior_samples, [0.1, 99.9])
+    pad = 0.05 * (xhi - xlo)
+    xlo, xhi = xlo - pad, xhi + pad
+
+    colors = ["C0", "C1", "C2"]
+    fig3, ax3 = plt.subplots(figsize=(13, 5))
+    for i, (color, idx) in enumerate(zip(colors, target_idxs)):
+        samples = annual_cost_samples_kusd[idx, :]
+        p50 = np.percentile(samples, 50)
+        label = f"{vol[idx]:.2f} Mm³/yr  (P50 = {p50:.1f} $k/yr)"
+        prior_label = "Prior" if i == 0 else None
+        ax3.hist(prior_cost_kusd_by_idx[idx], bins=40, range=(xlo, xhi), color="lightgrey", alpha=0.6, density=True, label=prior_label, zorder=1)
+        ax3.hist(samples, bins=40, range=(xlo, xhi), color=color, alpha=0.45, density=True, label=label, zorder=2)
+        ax3.axvline(p50, color=color, lw=1.5, ls="--", zorder=3)
+    ax3.set_xlim(xlo, xhi)
+    ax3.set_xlabel("Annual Cost ($k/yr)")
+    ax3.set_ylabel("Probability density")
+    ax3.set_ylim(top=1.0)
+    ax3.set_title("Cost Distributions at Three Production Rates")
+    ax3.legend(fontsize=9, loc="upper right")
+    ax3.grid(alpha=0.25)
+    fig3.tight_layout()
+    plt.savefig("cost_uncertainty_overlay.svg")
     plt.show()
 
 
@@ -493,11 +739,20 @@ def run_qaqc(cfg, map_params):
             fh.write(f"\nPosterior predictive coverage (90% interval): {100*coverage:.2f}%\n")
             fh.write(f"  (ideal ≈ 90%; <90% → underestimated uncertainty; >90% → overestimated)\n")
 
+        return {
+            "obs_time": obs_time, "obs_dd": obs_dd, "map_dd": map_dd, "q_data": q_data,
+            "pp_lo": pp_lo, "pp_hi": pp_hi, "pp_med": pp_med,
+        }
+
     except Exception as exc:
         print(f"  Posterior predictive check skipped: {exc}")
+        return {
+            "obs_time": obs_time, "obs_dd": obs_dd, "map_dd": map_dd, "q_data": q_data,
+            "pp_lo": None, "pp_hi": None, "pp_med": None,
+        }
 
 
-def run_dewatering_example(mine_dewatering_dir, n_samp=400):
+def run_dewatering_example(mine_dewatering_dir, n_samp=400, n_prior_samp=2000):
     mine_dewatering_dir = Path(mine_dewatering_dir).resolve()
     original_dir = Path.cwd()
     try:
@@ -518,13 +773,25 @@ def run_dewatering_example(mine_dewatering_dir, n_samp=400):
             target_annual_volume_million_m3=default_target_volume_million_m3,
         )
 
+        # Same risk analysis using the uninformed prior instead of the MCMC posterior,
+        # to show how much the Bayesian update narrows the risk assessment.
+        prior_sweep_results = run_prior_pump_rate_sweep_predictions(cfg, bounds, sweep_results, n_samp=n_prior_samp)
+        run_volume_price_risk_analysis(
+            prior_sweep_results,
+            price_threshold_kusd=default_price_threshold_kusd,
+            target_annual_volume_million_m3=default_target_volume_million_m3,
+            output_suffix="_prior",
+            distribution_label="Prior",
+        )
+        plot_annual_total_cost_vs_rate_with_prior(sweep_results, prior_sweep_results)
+
         # Deterministic vs probabilistic comparison (Reviewer 1)
         print("--------------------------------------------------------------------------")
         print("Running deterministic vs probabilistic comparison ...")
         det_cost_kusd, det_energy_mwh, map_params = compute_deterministic_sweep(
             cfg, sweep_results["pump_rates_ft3_day"]
         )
-        plot_deterministic_vs_probabilistic(sweep_results, det_cost_kusd, det_energy_mwh)
+        plot_deterministic_vs_probabilistic(sweep_results, det_cost_kusd, det_energy_mwh, cfg, bounds)
 
         print("Running QAQC diagnostics ...")
         run_qaqc(cfg, map_params)
@@ -534,6 +801,6 @@ def run_dewatering_example(mine_dewatering_dir, n_samp=400):
 
 if __name__ == "__main__":
 
-    example_dir = Path(__file__).resolve().parent / "mine_dewatering_4"
+    example_dir = Path(__file__).resolve().parent / "mine_dewatering"
     run_dewatering_example(example_dir)
 
