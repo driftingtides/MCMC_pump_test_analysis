@@ -350,6 +350,13 @@ footer.footnote .num { color: var(--ink-2); }
           <div class="control-readout">$<span id="budgetValue">--</span><span class="unit">k / yr</span></div>
         </div>
       </div>
+      <div class="control">
+        <label for="elecCostSlider">Electricity cost</label>
+        <div class="control-row">
+          <input type="range" id="elecCostSlider" min="0.02" max="0.3" step="0.001" value="0.1">
+          <div class="control-readout">$<span id="elecCostValue">--</span><span class="unit">/kWh</span></div>
+        </div>
+      </div>
     </div>
     <div class="deck-stats">
       <div class="stat-tile good" id="statProbTile">
@@ -377,7 +384,8 @@ footer.footnote .num { color: var(--ink-2); }
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="risk" class="tab active" aria-selected="true">Risk Explorer</button>
-    <button role="tab" data-tab="underhood" class="tab" aria-selected="false">Under the Hood</button>
+    <button role="tab" data-tab="pumptest" class="tab" aria-selected="false">Pump Test Analysis</button>
+    <button role="tab" data-tab="assumptions" class="tab" aria-selected="false">Assumptions</button>
   </nav>
 
   <main class="tabpanels">
@@ -407,7 +415,7 @@ footer.footnote .num { color: var(--ink-2); }
       </div>
     </section>
 
-    <section class="panel" data-panel="underhood" hidden>
+    <section class="panel" data-panel="pumptest" hidden>
       <div class="stack">
 
         <div class="charts-grid">
@@ -448,14 +456,6 @@ footer.footnote .num { color: var(--ink-2); }
           </div>
         </div>
 
-        <div class="table-card">
-          <div class="card-header"><h3>Cost &amp; well assumptions</h3></div>
-          <table class="data-table" id="assumptionsTable">
-            <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
-            <tbody></tbody>
-          </table>
-        </div>
-
         <div class="stat-grid-card">
           <div class="card-header"><h3>Model fit (QAQC)</h3></div>
           <div class="diagnostics-grid" style="margin-top:12px;">
@@ -473,6 +473,16 @@ footer.footnote .num { color: var(--ink-2); }
           </div>
         </div>
 
+      </div>
+    </section>
+
+    <section class="panel" data-panel="assumptions" hidden>
+      <div class="table-card">
+        <div class="card-header"><h3>Cost &amp; well assumptions</h3></div>
+        <table class="data-table" id="assumptionsTable">
+          <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+          <tbody></tbody>
+        </table>
       </div>
     </section>
 
@@ -504,25 +514,60 @@ footer.footnote .num { color: var(--ink-2); }
 
   // ---------------------------------------------------------------- well-scoped state
   // Re-bound by selectWell() every time the pump-test dropdown changes.
-  let DATA, volumes, nRate, priceLevels, priceMax;
-  const state = { rateIdx: 0, budget: 0 };
+  // priceLevels/priceMax (the budget axis) are set once per well by setupPriceAxis() and
+  // never move again. liveProbGrid/liveCostSamplesKusd are recomputed against that fixed
+  // axis by recomputeLiveProbGrid() whenever the well or the electricity-cost slider
+  // changes -- cost is a flat multiple of energy (see mcmc_core.sample_annual_power_energy_costs),
+  // so re-pricing needs no new MCMC/model run, just rescaling the already-sampled energy.
+  let DATA, volumes, nRate, priceLevels, priceMax, liveProbGrid, liveCostSamplesKusd, elecCostRatio = 1;
+  const state = { rateIdx: 0, budget: 0, elecCost: 0 };
 
   const budgetSlider = document.getElementById("budgetSlider");
   budgetSlider.min = "0"; budgetSlider.max = "1"; budgetSlider.step = "0.0005";
   const rateSlider = document.getElementById("rateSlider");
+  const elecCostSlider = document.getElementById("elecCostSlider");
 
   function budgetToSlider(v) { return clamp((v - priceLevels[0]) / (priceMax - priceLevels[0]), 0, 1); }
   function sliderToBudget(t) { return priceLevels[0] + t * (priceMax - priceLevels[0]); }
+
+  // The price/budget axis is fixed at the exported (base electricity-cost) analysis and
+  // never moves -- a budget is a real-world dollar figure a manager sets independently;
+  // it doesn't rescale just because an electricity-cost assumption changes. Only the
+  // *values* plotted against that fixed axis respond to the electricity-cost slider.
+  function setupPriceAxis() {
+    priceLevels = DATA.risk.posterior.price_levels_kusd.slice();
+    priceMax = priceLevels[priceLevels.length - 1];
+  }
+
+  // Rescales the posterior cost samples by the current electricity price and recomputes
+  // the probability grid against the fixed price axis above. No new MCMC/model run needed --
+  // cost is a flat multiple of energy (see mcmc_core.sample_annual_power_energy_costs), so
+  // re-pricing is just arithmetic on the already-sampled energy.
+  function recomputeLiveProbGrid() {
+    elecCostRatio = state.elecCost / DATA.meta.electricity_cost_usd_per_kwh;
+    liveCostSamplesKusd = DATA.posterior.cost_samples_kusd.map(row => row.map(v => v * elecCostRatio));
+    liveProbGrid = priceLevels.map((level) =>
+      liveCostSamplesKusd.map((row) => row.reduce((c, v) => c + (v <= level ? 1 : 0), 0) / row.length)
+    );
+  }
 
   function selectWell(well) {
     DATA = well;
     volumes = DATA.volumes_million_m3;
     nRate = volumes.length;
-    priceLevels = DATA.risk.posterior.price_levels_kusd;
-    priceMax = priceLevels[priceLevels.length - 1];
 
     state.rateIdx = Math.round(nRate * 0.7);
     state.budget = DATA.meta.default_price_threshold_kusd;
+    state.elecCost = DATA.meta.electricity_cost_usd_per_kwh;
+
+    const elecBase = DATA.meta.electricity_cost_usd_per_kwh;
+    elecCostSlider.min = Math.max(0.01, elecBase * 0.2).toFixed(3);
+    elecCostSlider.max = (elecBase * 4).toFixed(3);
+    elecCostSlider.step = "0.001";
+    elecCostSlider.value = String(state.elecCost);
+
+    setupPriceAxis();
+    recomputeLiveProbGrid();
 
     rateSlider.max = String(nRate - 1);
     rateSlider.value = String(state.rateIdx);
@@ -550,7 +595,7 @@ footer.footnote .num { color: var(--ink-2); }
 
   // bilinear-ish: interpolate probability at (rateIdx exact column, budget continuous row)
   function successProbAt(rateIdx, budget) {
-    const grid = DATA.risk.posterior.prob_grid; // [priceLevels][volumes]
+    const grid = liveProbGrid; // [priceLevels][volumes], rescaled for the current electricity price
     const b = clamp(budget, priceLevels[0], priceMax);
     let i = 0;
     while (i < priceLevels.length - 2 && priceLevels[i + 1] < b) i++;
@@ -732,7 +777,7 @@ footer.footnote .num { color: var(--ink-2); }
   }
 
   function drawHeatmap() {
-    const grid = DATA.risk.posterior.prob_grid;
+    const grid = liveProbGrid;
     const nY = priceLevels.length, nX = volumes.length;
     const W = heatCanvas.width, H = heatCanvas.height;
     const cellW = W / nX, cellH = H / nY;
@@ -825,8 +870,8 @@ footer.footnote .num { color: var(--ink-2); }
   function renderDistribution() {
     document.getElementById("distRateLabel").textContent = volumes[state.rateIdx].toFixed(2);
     const svg = document.getElementById("histChart");
-    const postSamples = DATA.posterior.cost_samples_kusd[state.rateIdx];
-    const detVal = DATA.deterministic.cost_kusd[state.rateIdx];
+    const postSamples = liveCostSamplesKusd[state.rateIdx];
+    const detVal = DATA.deterministic.cost_kusd[state.rateIdx] * elecCostRatio;
 
     const sorted = postSamples.slice().sort((a,b)=>a-b);
     const p = (q) => sorted[clamp(Math.round(q*(sorted.length-1)),0,sorted.length-1)];
@@ -980,8 +1025,10 @@ footer.footnote .num { color: var(--ink-2); }
   // ================================================================== COST & WELL ASSUMPTIONS
   function renderAssumptionsTable() {
     const m = DATA.meta;
+    const elecNote = Math.abs(state.elecCost - m.electricity_cost_usd_per_kwh) > 1e-9
+      ? ` (base case: $${m.electricity_cost_usd_per_kwh}/kWh)` : "";
     const rows = [
-      ["Electricity cost", `$${m.electricity_cost_usd_per_kwh}/kWh`],
+      ["Electricity cost", `$${state.elecCost.toFixed(3)}/kWh${elecNote}`],
       ["Pump efficiency", `${Math.round(m.pump_efficiency * 100)}%`],
       ["Pump duration", `${m.pump_duration_days} days/episode`],
       ["Pump hours per year", `${m.pump_hours_per_year.toLocaleString()} hr/yr`],
@@ -1007,7 +1054,8 @@ footer.footnote .num { color: var(--ink-2); }
     const r = state.rateIdx;
     document.getElementById("rateValue").textContent = volumes[r].toFixed(2);
     document.getElementById("budgetValue").textContent = fmt(state.budget, 0);
-    document.getElementById("statCost").textContent = "$" + fmt(DATA.posterior.cost_deciles_kusd.p50[r], 1) + "k";
+    document.getElementById("elecCostValue").textContent = state.elecCost.toFixed(3);
+    document.getElementById("statCost").textContent = "$" + fmt(DATA.posterior.cost_deciles_kusd.p50[r] * elecCostRatio, 1) + "k";
     document.getElementById("statEnergy").textContent = fmt(DATA.posterior.energy_deciles_mwh.p50[r], 1) + " MWh";
     const p = successProbAt(r, state.budget);
     document.getElementById("statProb").textContent = fmtPct(p);
@@ -1028,6 +1076,15 @@ footer.footnote .num { color: var(--ink-2); }
 
   rateSlider.addEventListener("input", () => { state.rateIdx = parseInt(rateSlider.value, 10); updateAll(); });
   budgetSlider.addEventListener("input", () => { state.budget = sliderToBudget(parseFloat(budgetSlider.value)); updateAll(); });
+  elecCostSlider.addEventListener("input", () => {
+    state.elecCost = parseFloat(elecCostSlider.value);
+    recomputeLiveProbGrid();
+    // Price axis and the budget slider are untouched here on purpose: a budget doesn't
+    // move just because an electricity-cost assumption changes.
+    drawHeatmap();
+    updateAll();
+    renderAssumptionsTable();
+  });
   window.addEventListener("resize", () => { renderHeatmapOverlay(); });
 
   // ---- tabs
