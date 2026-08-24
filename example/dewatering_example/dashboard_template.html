@@ -157,12 +157,23 @@ button, input { font-family: inherit; }
 .brand-mark svg { width: 16px; height: 16px; }
 .brand-title { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
 .brand-sub { font-size: 0.76rem; color: var(--header-ink-dim); margin-top: 2px; max-width: 62ch; }
-.brand-tag {
+.brand-actions {
   margin-left: auto; align-self: center;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+}
+.brand-tag {
   font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.07em;
   color: var(--header-ink-dim); border: 1px solid rgba(255,255,255,0.18);
   padding: 3px 8px; border-radius: 20px; white-space: nowrap;
 }
+.contact-pill {
+  font-size: 0.72rem; font-weight: 700; white-space: nowrap;
+  color: #05252a; background: var(--series-posterior);
+  padding: 4px 11px; border-radius: 20px; text-decoration: none;
+  transition: filter 0.15s;
+}
+.contact-pill:hover, .contact-pill:focus-visible { filter: brightness(1.12); }
+.contact-pill.copied { background: var(--status-good); }
 
 /* ---------- Well selector ---------- */
 .well-select-row {
@@ -325,7 +336,10 @@ footer.footnote .num { color: var(--ink-2); }
         <div class="brand-title">Dewatering Risk Console</div>
         <div class="brand-sub">One pump test, honestly costed: the probability you meet demand within budget &mdash; not just a single best guess.</div>
       </div>
-      <div class="brand-tag">Proof of concept</div>
+      <div class="brand-actions">
+        <div class="brand-tag">Proof of concept</div>
+        <a href="#" id="contactLink" class="contact-pill" rel="nofollow">Questions? Contact us</a>
+      </div>
     </div>
   </header>
 
@@ -489,7 +503,7 @@ footer.footnote .num { color: var(--ink-2); }
   </main>
 
   <footer class="footnote">
-    MCMC posterior from a single step-drawdown pump test &middot; costs propagated through the full posterior, not a single best-fit &middot; Miller, Bennett &amp; Benson.
+    MCMC posterior from a single step-drawdown pump test &middot; costs propagated through the full posterior, not a single best-fit &middot; Miller, Bennett &amp; <a href="https://linkinghub.elsevier.com/retrieve/pii/S0022169426000491" target="_blank" rel="noopener">Benson et al. (DOI)</a> &middot; <a href="https://www.intera.com" target="_blank" rel="noopener">INTERA.com</a>
   </footer>
 </div>
 
@@ -501,6 +515,33 @@ footer.footnote .num { color: var(--ink-2); }
   "use strict";
   const ALL = JSON.parse(document.getElementById("dashboard-data").textContent);
   const tooltip = document.getElementById("tooltip");
+
+  // Contact address assembled at load-time (not present as plain text in the page
+  // source) to keep it off naive scrapers' harvest lists, then set as a real mailto
+  // href so normal link behavior works (click, middle-click, right-click-to-copy).
+  // Also copies the address to the clipboard on click, since a viewer with no mail
+  // client configured would otherwise see nothing happen at all.
+  (function setupContactLink() {
+    const link = document.getElementById("contactLink");
+    if (!link) return;
+    const user = ["s", "m", "i", "l", "l", "e", "r"].join("");
+    const host = ["intera", "com"].join(".");
+    const address = user + "@" + host;
+    link.href = "mailto:" + address + "?subject=" + encodeURIComponent("Dewatering Risk Console");
+    const defaultLabel = link.textContent;
+    link.addEventListener("click", function () {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(address).then(function () {
+          link.textContent = "Copied: " + address;
+          link.classList.add("copied");
+          setTimeout(function () {
+            link.textContent = defaultLabel;
+            link.classList.remove("copied");
+          }, 2500);
+        }).catch(function () {});
+      }
+    });
+  })();
 
   const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
