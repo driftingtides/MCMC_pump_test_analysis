@@ -1,11 +1,50 @@
 # Dewatering Synthetic Example
 
-This directory isolates dewatering-specific synthetic analysis from the main pump-test workflow. It demonstrates the full probabilistic workflow and includes a **deterministic vs probabilistic comparison** and **QAQC diagnostics** to show the advantage of the MCMC approach over a single best-fit estimate.
+This directory isolates dewatering-specific synthetic analysis from the main pump-test workflow. It demonstrates the full probabilistic workflow and includes a **deterministic vs probabilistic comparison** and **QAQC diagnostics** to show the advantage of the MCMC approach over a single best-fit estimate. It also contains the source for the interactive **Dewatering Risk Console** dashboard.
 
 ## Contents
 
 - `dewatering_analysis.py` — Pump-rate sweep, volume/price risk analysis, deterministic comparison, and QAQC utilities.
 - `mine_dewatering/` — Synthetic mine dewatering test folder and generated outputs.
+- `export_dashboard_data.py` — Runs the sweep/risk/QAQC analysis for each well in `WELLS` and writes `dashboard_data.json`.
+- `dashboard_template.html` — The dashboard's actual source (HTML/CSS/JS) with placeholder tokens for the fonts and data.
+- `build_dashboard.py` — Substitutes `dashboard_template.html`'s placeholders with the fonts and `dashboard_data.json` to produce the self-contained `dashboard.html`.
+- `fonts/` — Cached IBM Plex Sans/Mono `.woff2` files, embedded into `dashboard.html` at build time.
+- `make_posterior_realizations_gif.py` — Animates individual posterior drawdown realizations against the observed data (`mine_dewatering/posterior_realizations.gif`).
+
+## Run the interactive dashboard
+
+**Just view it:** open `dashboard.html` directly in any browser — it's fully self-contained (fonts and data are embedded), no server or build step needed.
+
+**Rebuild it** (after editing `dashboard_template.html`, or after re-running the data export below):
+
+```bash
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate mcmc-pump-test-analysis
+cd example/dewatering_example
+python build_dashboard.py
+```
+
+**Regenerate the underlying data** (after changing a well's MCMC chain, adding/removing a well from `WELLS` in `export_dashboard_data.py`, or changing the analysis itself). This re-runs the full posterior + prior sweep for every listed well and takes several minutes per well:
+
+```bash
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate mcmc-pump-test-analysis
+cd example/dewatering_example
+python export_dashboard_data.py   # writes dashboard_data.json
+python build_dashboard.py         # rebuilds dashboard.html from it
+```
+
+## Regenerate the posterior realizations GIF
+
+Reads the existing `mine_dewatering/mcmc_save.h5` chain — no MCMC re-run:
+
+```bash
+source "$(conda info --base)/etc/profile.d/conda.sh"
+conda activate mcmc-pump-test-analysis
+cd example/dewatering_example
+python make_posterior_realizations_gif.py
+```
 
 ## Run
 

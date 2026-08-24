@@ -1,0 +1,1103 @@
+<title>Dewatering Risk Console</title>
+<style>
+@font-face {
+  font-family: 'Plex Sans';
+  font-weight: 400;
+  font-style: normal;
+  src: url(data:font/woff2;base64,__PLEX_SANS_B64__) format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plex Sans';
+  font-weight: 600;
+  font-style: normal;
+  src: url(data:font/woff2;base64,__PLEX_SANS_B64__) format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plex Sans';
+  font-weight: 700;
+  font-style: normal;
+  src: url(data:font/woff2;base64,__PLEX_SANS_B64__) format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plex Mono';
+  font-weight: 400;
+  font-style: normal;
+  src: url(data:font/woff2;base64,__PLEX_MONO400_B64__) format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Plex Mono';
+  font-weight: 500;
+  font-style: normal;
+  src: url(data:font/woff2;base64,__PLEX_MONO500_B64__) format('woff2');
+  font-display: swap;
+}
+
+:root {
+  --font-sans: 'Plex Sans', -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --bg:        #F3F7F8;
+  --surface:   #FFFFFF;
+  --surface-2: #E7EEF1;
+  --border:    #D5E1E6;
+  --header-bg: #0B2C40;
+  --header-ink: #EAF4F7;
+  --header-ink-dim: #9FC0CE;
+
+  --ink:       #12232D;
+  --ink-2:     #4A616D;
+  --ink-3:     #7C919B;
+
+  --series-posterior: #0891A0;
+  --series-prior:      #B8863D;
+  --ref-line:          #0B2C40;
+
+  --status-good:     #2E7D4F;
+  --status-good-bg:  #E4F1E8;
+  --status-critical: #B23B3B;
+  --status-critical-bg: #F8E9E9;
+
+  --grid-line: #E1EAED;
+  --focus: #0891A0;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:        #0A141C;
+    --surface:   #101E29;
+    --surface-2: #16262F;
+    --border:    #223744;
+    --header-bg: #050D14;
+    --header-ink: #EAF4F7;
+    --header-ink-dim: #7FA3B2;
+
+    --ink:       #EAF2F5;
+    --ink-2:     #A9BEC7;
+    --ink-3:     #7E93A0;
+
+    --series-posterior: #00A2B5;
+    --series-prior:      #B47F38;
+    --ref-line:          #C9D8DF;
+
+    --status-good:     #4BB876;
+    --status-good-bg:  #163524;
+    --status-critical: #E17B79;
+    --status-critical-bg: #3A1F1F;
+
+    --grid-line: #1E323E;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg:        #0A141C;
+  --surface:   #101E29;
+  --surface-2: #16262F;
+  --border:    #223744;
+  --header-bg: #050D14;
+  --header-ink: #EAF4F7;
+  --header-ink-dim: #7FA3B2;
+
+  --ink:       #EAF2F5;
+  --ink-2:     #A9BEC7;
+  --ink-3:     #7E93A0;
+
+  --series-posterior: #00A2B5;
+  --series-prior:      #B47F38;
+  --ref-line:          #C9D8DF;
+
+  --status-good:     #4BB876;
+  --status-good-bg:  #163524;
+  --status-critical: #E17B79;
+  --status-critical-bg: #3A1F1F;
+
+  --grid-line: #1E323E;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4 { font-family: var(--font-sans); font-weight: 600; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+button, input { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+.app { max-width: 1180px; margin: 0 auto; padding: 0 0 28px; }
+
+/* ---------- Header ---------- */
+.topbar {
+  background: var(--header-bg);
+  color: var(--header-ink);
+  padding: 12px clamp(14px, 3vw, 32px) 11px;
+  border-radius: 0 0 12px 12px;
+  margin-bottom: 10px;
+}
+.brand { display: flex; align-items: flex-start; gap: 10px; }
+.brand-mark {
+  flex: none;
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(160deg, var(--series-posterior), #04505c);
+  display: flex; align-items: center; justify-content: center;
+}
+.brand-mark svg { width: 16px; height: 16px; }
+.brand-title { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
+.brand-sub { font-size: 0.76rem; color: var(--header-ink-dim); margin-top: 2px; max-width: 62ch; }
+.brand-tag {
+  margin-left: auto; align-self: center;
+  font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--header-ink-dim); border: 1px solid rgba(255,255,255,0.18);
+  padding: 3px 8px; border-radius: 20px; white-space: nowrap;
+}
+
+/* ---------- Well selector ---------- */
+.well-select-row {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 clamp(14px, 3vw, 32px) 10px;
+}
+.well-select-row label {
+  font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); font-weight: 600;
+}
+.well-select-row select {
+  appearance: none; cursor: pointer;
+  background: var(--surface) url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="%237C919B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 7.5l4.5 4.5 4.5-4.5"/></svg>') no-repeat right 9px center / 12px;
+  border: 1px solid var(--border); border-radius: 9px; color: var(--ink);
+  font-family: var(--font-sans); font-size: 0.78rem; font-weight: 600;
+  padding: 6px 28px 6px 11px; max-width: 100%;
+}
+.well-select-row select:hover { border-color: var(--series-posterior); }
+
+/* ---------- Control deck ---------- */
+.deck {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(320px, 1.4fr);
+  gap: 10px;
+  margin: 0 clamp(14px, 3vw, 32px) 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+@media (max-width: 800px) { .deck { grid-template-columns: 1fr; } }
+
+.deck-controls { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+.control label {
+  display: block; font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--ink-3); margin-bottom: 3px; font-weight: 600;
+}
+.control-row { display: flex; align-items: center; gap: 8px; }
+.control-row input[type="range"] { flex: 1; accent-color: var(--series-posterior); height: 14px; }
+.control-readout {
+  font-family: var(--font-mono); font-size: 0.8rem; min-width: 104px; text-align: right;
+  color: var(--ink);
+}
+.control-readout .unit { font-family: var(--font-sans); color: var(--ink-3); font-size: 0.68rem; margin-left: 2px;}
+
+.deck-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+}
+@media (max-width: 640px) { .deck-stats { grid-template-columns: repeat(2, 1fr); } }
+.stat-tile {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+  padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; justify-content: center;
+}
+.stat-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); font-weight: 600; }
+.stat-value { font-family: var(--font-mono); font-size: 1.02rem; font-weight: 500; color: var(--ink); }
+.stat-tile.good .stat-value { color: var(--status-good); }
+.stat-tile.critical .stat-value { color: var(--status-critical); }
+.stat-sub { font-size: 0.62rem; color: var(--ink-3); }
+
+/* ---------- Tabs ---------- */
+.tabs {
+  display: flex; gap: 2px; margin: 0 clamp(14px, 3vw, 32px) 8px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tab {
+  appearance: none; border: none; background: transparent; cursor: pointer;
+  padding: 6px 11px; font-size: 0.76rem; font-weight: 600; color: var(--ink-2);
+  border-bottom: 2px solid transparent; white-space: nowrap;
+}
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--series-posterior); border-bottom-color: var(--series-posterior); }
+
+main.tabpanels { margin: 0 clamp(14px, 3vw, 32px); }
+.panel[hidden] { display: none; }
+
+/* ---------- Cards ---------- */
+.chart-card, .table-card, .stat-grid-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px 12px 8px;
+}
+.card-header { margin-bottom: 5px; }
+.card-header h2, .card-header h3 { font-size: 0.86rem; }
+.card-caption { font-size: 0.72rem; color: var(--ink-2); margin-top: 3px; max-width: 72ch; }
+
+.charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+@media (max-width: 800px) { .charts-grid { grid-template-columns: 1fr; } }
+
+.stack { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+
+.param-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 8px; }
+@media (max-width: 800px) { .param-grid { grid-template-columns: repeat(2, 1fr); } }
+.param-cell { background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 8px; }
+.param-label { font-size: 0.64rem; color: var(--ink-3); font-weight: 600; margin-bottom: 4px; text-align: center; }
+
+.heatmap-wrap { position: relative; width: 100%; max-width: 640px; margin: 4px auto 0; aspect-ratio: 640 / 340; }
+.heatmap-wrap canvas { position: absolute; display: block; border-radius: 6px; }
+.heatmap-wrap svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.heatmap-legend {
+  display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.66rem; color: var(--ink-3);
+}
+.legend-ramp {
+  flex: 1; height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--status-critical), #EDEAE4 50%, var(--series-posterior));
+}
+
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-axis-label { fill: var(--ink-3); font-size: 9.5px; font-family: var(--font-sans); }
+.chart-tick-label { fill: var(--ink-3); font-size: 9px; font-family: var(--font-mono); }
+.chart-gridline { stroke: var(--grid-line); stroke-width: 1; }
+.chart-baseline { stroke: var(--ink-3); stroke-width: 1; opacity: 0.5; }
+
+.legend-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; font-size: 0.7rem; color: var(--ink-2); }
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-line { width: 14px; height: 2px; display: inline-block; border-radius: 2px; }
+.legend-dash { background-image: linear-gradient(90deg, currentColor 60%, transparent 0%); background-size: 6px 2px; height: 2px; width: 14px; }
+
+.tooltip-box {
+  position: absolute; pointer-events: none; background: var(--ink); color: var(--bg);
+  padding: 5px 8px; border-radius: 7px; font-size: 0.68rem; line-height: 1.35;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.22); white-space: nowrap; z-index: 5;
+  font-family: var(--font-mono); transform: translate(-50%, -115%);
+}
+table.data-table { width: 100%; border-collapse: collapse; font-size: 0.74rem; margin-top: 4px; }
+table.data-table th, table.data-table td {
+  padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+}
+table.data-table th:first-child, table.data-table td:first-child { text-align: left; font-family: var(--font-sans); }
+table.data-table th { color: var(--ink-3); font-weight: 600; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.03em; font-family: var(--font-sans); }
+table.data-table td.good { color: var(--status-good); font-weight: 600; }
+table.data-table td.critical { color: var(--status-critical); font-weight: 600; }
+
+.diagnostics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+@media (max-width: 700px) { .diagnostics-grid { grid-template-columns: repeat(2, 1fr); } }
+.diag-tile {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px;
+  padding: 8px 10px;
+}
+.diag-tile .stat-value { font-size: 1.15rem; }
+.coverage-bar-track { height: 6px; border-radius: 3px; background: var(--border); margin-top: 6px; position: relative; overflow: visible; }
+.coverage-bar-fill { height: 100%; border-radius: 3px; background: var(--series-posterior); }
+.coverage-target { position: absolute; top: -2px; width: 2px; height: 10px; background: var(--status-critical); }
+
+footer.footnote {
+  margin: 14px clamp(14px, 3vw, 32px) 0; font-size: 0.68rem; color: var(--ink-3);
+  border-top: 1px solid var(--border); padding-top: 8px;
+}
+footer.footnote .num { color: var(--ink-2); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 3c3 4 6 7.2 6 11a6 6 0 1 1-12 0c0-3.8 3-7 6-11Z" stroke="#EAF4F7" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">Dewatering Risk Console</div>
+        <div class="brand-sub">One pump test, honestly costed: the probability you meet demand within budget &mdash; not just a single best guess.</div>
+      </div>
+      <div class="brand-tag">Proof of concept</div>
+    </div>
+  </header>
+
+  <div class="well-select-row">
+    <label for="wellSelect">Pump test</label>
+    <select id="wellSelect"></select>
+  </div>
+
+  <section class="deck" aria-label="Scenario controls">
+    <div class="deck-controls">
+      <div class="control">
+        <label for="rateSlider">Production rate</label>
+        <div class="control-row">
+          <input type="range" id="rateSlider" min="0" max="49" step="1" value="35">
+          <div class="control-readout"><span id="rateValue">--</span><span class="unit">million m&sup3;/yr</span></div>
+        </div>
+      </div>
+      <div class="control">
+        <label for="budgetSlider">Price threshold</label>
+        <div class="control-row">
+          <input type="range" id="budgetSlider" min="0" max="1" step="0.001" value="0.5">
+          <div class="control-readout">$<span id="budgetValue">--</span><span class="unit">k / yr</span></div>
+        </div>
+      </div>
+      <div class="control">
+        <label for="elecCostSlider">Electricity cost</label>
+        <div class="control-row">
+          <input type="range" id="elecCostSlider" min="0.02" max="0.3" step="0.001" value="0.1">
+          <div class="control-readout">$<span id="elecCostValue">--</span><span class="unit">/kWh</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="deck-stats">
+      <div class="stat-tile good" id="statProbTile">
+        <div class="stat-label">Chance you meet demand</div>
+        <div class="stat-value num" id="statProb">--</div>
+        <div class="stat-sub">within budget, at this rate</div>
+      </div>
+      <div class="stat-tile" id="statRiskTile">
+        <div class="stat-label">Chance you go over budget</div>
+        <div class="stat-value num" id="statRisk">--</div>
+        <div class="stat-sub">the flip side</div>
+      </div>
+      <div class="stat-tile">
+        <div class="stat-label">Expected annual cost</div>
+        <div class="stat-value num" id="statCost">--</div>
+        <div class="stat-sub">typical estimate</div>
+      </div>
+      <div class="stat-tile">
+        <div class="stat-label">Expected annual energy</div>
+        <div class="stat-value num" id="statEnergy">--</div>
+        <div class="stat-sub">typical estimate</div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="risk" class="tab active" aria-selected="true">Risk Explorer</button>
+    <button role="tab" data-tab="pumptest" class="tab" aria-selected="false">Pump Test Analysis</button>
+    <button role="tab" data-tab="assumptions" class="tab" aria-selected="false">Assumptions</button>
+  </nav>
+
+  <main class="tabpanels">
+
+    <section class="panel" data-panel="risk">
+      <div class="stack">
+        <div class="chart-card">
+          <div class="card-header">
+            <h2>Probability of meeting demand within budget</h2>
+          </div>
+          <div class="heatmap-wrap">
+            <canvas id="heatmapCanvas" width="600" height="300"></canvas>
+            <svg id="heatmapOverlay" class="chart"></svg>
+          </div>
+          <div class="heatmap-legend">
+            <span>Low probability</span>
+            <span class="legend-ramp"></span>
+            <span>High probability</span>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="card-header"><h3>Cost distribution at <span class="num" id="distRateLabel">--</span> million m&sup3;/yr</h3></div>
+          <svg id="histChart" class="chart" viewBox="0 0 900 260"></svg>
+          <div class="legend-row" id="histLegend"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" data-panel="pumptest" hidden>
+      <div class="stack">
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <div class="card-header"><h3>Observed drawdown vs. time</h3></div>
+            <svg id="drawdownChart" class="chart" viewBox="0 0 460 260"></svg>
+            <div class="legend-row" id="drawdownLegend"></div>
+          </div>
+          <div class="chart-card">
+            <div class="card-header"><h3>Pumping rate vs. time</h3></div>
+            <svg id="pumpingChart" class="chart" viewBox="0 0 460 260"></svg>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="card-header"><h3>Posterior parameter distributions</h3></div>
+          <div class="param-grid">
+            <div class="param-cell">
+              <div class="param-label">Storativity, S</div>
+              <svg id="paramS" class="chart" viewBox="0 0 220 140"></svg>
+            </div>
+            <div class="param-cell">
+              <div class="param-label">Transmissivity, T (ft&sup2;/day)</div>
+              <svg id="paramT" class="chart" viewBox="0 0 220 140"></svg>
+            </div>
+            <div class="param-cell">
+              <div class="param-label">Well-loss coefficient, ln(C)</div>
+              <svg id="paramLnC" class="chart" viewBox="0 0 220 140"></svg>
+            </div>
+            <div class="param-cell">
+              <div class="param-label">Well-loss exponent, p</div>
+              <svg id="paramP" class="chart" viewBox="0 0 220 140"></svg>
+            </div>
+          </div>
+          <div class="legend-row">
+            <div class="legend-item"><span class="legend-line" style="background:var(--series-posterior)"></span>Posterior samples</div>
+            <div class="legend-item"><span class="legend-line legend-dash" style="color:var(--ref-line); background-image:linear-gradient(90deg, var(--ref-line) 60%, transparent 0%);"></span>Deterministic</div>
+          </div>
+        </div>
+
+        <div class="stat-grid-card">
+          <div class="card-header"><h3>Model fit (QAQC)</h3></div>
+          <div class="diagnostics-grid" style="margin-top:12px;">
+            <div class="diag-tile"><div class="stat-label">RMSE</div><div class="stat-value num" id="diagRmse">--</div><div class="stat-sub">Deterministic fit vs. observed (ft)</div></div>
+            <div class="diag-tile"><div class="stat-label">Bias</div><div class="stat-value num" id="diagBias">--</div><div class="stat-sub">mean residual (ft)</div></div>
+            <div class="diag-tile"><div class="stat-label">Relative RMSE</div><div class="stat-value num" id="diagRelRmse">--</div><div class="stat-sub">% of mean drawdown</div></div>
+            <div class="diag-tile"><div class="stat-label">Max |residual|</div><div class="stat-value num" id="diagMaxResid">--</div><div class="stat-sub">ft</div></div>
+            <div class="diag-tile"><div class="stat-label">Std. of residuals</div><div class="stat-value num" id="diagStdResid">--</div><div class="stat-sub">ft</div></div>
+            <div class="diag-tile">
+              <div class="stat-label">Predictive coverage</div>
+              <div class="stat-value num" id="diagCoverage">--</div>
+              <div class="stat-sub">of obs. in 90% band (ideal &asymp; 90%)</div>
+              <div class="coverage-bar-track"><div class="coverage-bar-fill" id="coverageBarFill"></div><div class="coverage-target" style="left:90%;"></div></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <section class="panel" data-panel="assumptions" hidden>
+      <div class="table-card">
+        <div class="card-header"><h3>Cost &amp; well assumptions</h3></div>
+        <table class="data-table" id="assumptionsTable">
+          <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footnote">
+    MCMC posterior from a single step-drawdown pump test &middot; costs propagated through the full posterior, not a single best-fit &middot; Miller, Bennett &amp; Benson.
+  </footer>
+</div>
+
+<div class="tooltip-box" id="tooltip" style="display:none;"></div>
+
+<script id="dashboard-data" type="application/json">__DASHBOARD_DATA_JSON__</script>
+<script>
+(function () {
+  "use strict";
+  const ALL = JSON.parse(document.getElementById("dashboard-data").textContent);
+  const tooltip = document.getElementById("tooltip");
+
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  function fmt(v, digits) {
+    if (v === null || v === undefined || Number.isNaN(v)) return "--";
+    return v.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  }
+  function fmtPct(v) { return (v * 100).toFixed(0) + "%"; }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  // ---------------------------------------------------------------- well-scoped state
+  // Re-bound by selectWell() every time the pump-test dropdown changes.
+  // priceLevels/priceMax (the budget axis) are set once per well by setupPriceAxis() and
+  // never move again. liveProbGrid/liveCostSamplesKusd are recomputed against that fixed
+  // axis by recomputeLiveProbGrid() whenever the well or the electricity-cost slider
+  // changes -- cost is a flat multiple of energy (see mcmc_core.sample_annual_power_energy_costs),
+  // so re-pricing needs no new MCMC/model run, just rescaling the already-sampled energy.
+  let DATA, volumes, nRate, priceLevels, priceMax, liveProbGrid, liveCostSamplesKusd, elecCostRatio = 1;
+  const state = { rateIdx: 0, budget: 0, elecCost: 0 };
+
+  const budgetSlider = document.getElementById("budgetSlider");
+  budgetSlider.min = "0"; budgetSlider.max = "1"; budgetSlider.step = "0.0005";
+  const rateSlider = document.getElementById("rateSlider");
+  const elecCostSlider = document.getElementById("elecCostSlider");
+
+  function budgetToSlider(v) { return clamp((v - priceLevels[0]) / (priceMax - priceLevels[0]), 0, 1); }
+  function sliderToBudget(t) { return priceLevels[0] + t * (priceMax - priceLevels[0]); }
+
+  // The price/budget axis is fixed at the exported (base electricity-cost) analysis and
+  // never moves -- a budget is a real-world dollar figure a manager sets independently;
+  // it doesn't rescale just because an electricity-cost assumption changes. Only the
+  // *values* plotted against that fixed axis respond to the electricity-cost slider.
+  function setupPriceAxis() {
+    priceLevels = DATA.risk.posterior.price_levels_kusd.slice();
+    priceMax = priceLevels[priceLevels.length - 1];
+  }
+
+  // Rescales the posterior cost samples by the current electricity price and recomputes
+  // the probability grid against the fixed price axis above. No new MCMC/model run needed --
+  // cost is a flat multiple of energy (see mcmc_core.sample_annual_power_energy_costs), so
+  // re-pricing is just arithmetic on the already-sampled energy.
+  function recomputeLiveProbGrid() {
+    elecCostRatio = state.elecCost / DATA.meta.electricity_cost_usd_per_kwh;
+    liveCostSamplesKusd = DATA.posterior.cost_samples_kusd.map(row => row.map(v => v * elecCostRatio));
+    liveProbGrid = priceLevels.map((level) =>
+      liveCostSamplesKusd.map((row) => row.reduce((c, v) => c + (v <= level ? 1 : 0), 0) / row.length)
+    );
+  }
+
+  function selectWell(well) {
+    DATA = well;
+    volumes = DATA.volumes_million_m3;
+    nRate = volumes.length;
+
+    state.rateIdx = Math.round(nRate * 0.7);
+    state.budget = DATA.meta.default_price_threshold_kusd;
+    state.elecCost = DATA.meta.electricity_cost_usd_per_kwh;
+
+    const elecBase = DATA.meta.electricity_cost_usd_per_kwh;
+    elecCostSlider.min = Math.max(0.01, elecBase * 0.2).toFixed(3);
+    elecCostSlider.max = (elecBase * 4).toFixed(3);
+    elecCostSlider.step = "0.001";
+    elecCostSlider.value = String(state.elecCost);
+
+    setupPriceAxis();
+    recomputeLiveProbGrid();
+
+    rateSlider.max = String(nRate - 1);
+    rateSlider.value = String(state.rateIdx);
+    budgetSlider.value = String(budgetToSlider(state.budget));
+
+    drawHeatmap();
+    renderDiagnostics();
+    updateAll();
+    renderDrawdownChart();
+    renderPumpingChart();
+    renderParamHistograms();
+    renderAssumptionsTable();
+  }
+
+  const wellSelect = document.getElementById("wellSelect");
+  ALL.wells.forEach((w, i) => {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = w.meta.well_label;
+    wellSelect.appendChild(opt);
+  });
+  const defaultIdx = Math.max(0, ALL.wells.findIndex(w => w.id === ALL.default_well));
+  wellSelect.value = String(defaultIdx);
+  wellSelect.addEventListener("change", () => selectWell(ALL.wells[parseInt(wellSelect.value, 10)]));
+
+  // bilinear-ish: interpolate probability at (rateIdx exact column, budget continuous row)
+  function successProbAt(rateIdx, budget) {
+    const grid = liveProbGrid; // [priceLevels][volumes], rescaled for the current electricity price
+    const b = clamp(budget, priceLevels[0], priceMax);
+    let i = 0;
+    while (i < priceLevels.length - 2 && priceLevels[i + 1] < b) i++;
+    const t = (b - priceLevels[i]) / (priceLevels[i + 1] - priceLevels[i] || 1);
+    return lerp(grid[i][rateIdx], grid[i + 1][rateIdx], clamp(t, 0, 1));
+  }
+
+  // ================================================================== generic chart helpers
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  function clearSvg(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
+
+  function niceTicks(min, max, count) {
+    const range = max - min || 1;
+    const step = Math.pow(10, Math.floor(Math.log10(range / count)));
+    const err = (count * step) / range;
+    let niceStep;
+    if (err <= 0.15) niceStep = step * 10;
+    else if (err <= 0.35) niceStep = step * 5;
+    else if (err <= 0.75) niceStep = step * 2;
+    else niceStep = step;
+    const start = Math.ceil(min / niceStep) * niceStep;
+    const ticks = [];
+    for (let v = start; v <= max + 1e-9; v += niceStep) ticks.push(Math.round(v / niceStep) * niceStep);
+    return ticks;
+  }
+
+  // Builds a reusable XY plot: linear or log Y, linear X (volume index -> value)
+  function makeChart(svg, opts) {
+    const W = opts.width || 460, H = opts.height || 320;
+    const M = { l: 52, r: 16, t: 14, b: 34 };
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    clearSvg(svg);
+    const plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+
+    const xMin = opts.xValues[0], xMax = opts.xValues[opts.xValues.length - 1];
+    const xScale = (v) => M.l + ((v - xMin) / (xMax - xMin)) * plotW;
+
+    let yMin = opts.yMin, yMax = opts.yMax;
+    const useLog = !!opts.yLog;
+    const safeLog = (v) => Math.log10(Math.max(v, opts.yLogFloor || 1e-3));
+    const yScale = useLog
+      ? (v) => M.t + plotH - ((safeLog(v) - safeLog(yMin)) / (safeLog(yMax) - safeLog(yMin))) * plotH
+      : (v) => M.t + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
+
+    // gridlines + y ticks
+    const yTicks = useLog
+      ? (() => { const ticks = []; const lo = Math.floor(safeLog(yMin)), hi = Math.ceil(safeLog(yMax));
+          for (let p = lo; p <= hi; p++) { ticks.push(Math.pow(10, p)); if (p < hi) ticks.push(2*Math.pow(10,p), 5*Math.pow(10,p)); }
+          return ticks.filter(v => v >= yMin*0.99 && v <= yMax*1.01).sort((a,b)=>a-b); })()
+      : niceTicks(yMin, yMax, 5);
+
+    const yPrefix = opts.yTickPrefix || "";
+    yTicks.forEach((tv) => {
+      const y = yScale(tv);
+      svg.appendChild(el("line", { x1: M.l, x2: W - M.r, y1: y, y2: y, class: "chart-gridline" }));
+      const t = el("text", { x: M.l - 8, y: y + 3, class: "chart-tick-label", "text-anchor": "end" });
+      const numStr = tv >= 100 ? Math.round(tv).toLocaleString() : (tv >= 1 ? tv.toFixed(tv >= 10 ? 0 : 1) : tv.toFixed(2));
+      t.textContent = yPrefix + numStr;
+      svg.appendChild(t);
+    });
+
+    const xTicks = niceTicks(xMin, xMax, 6);
+    xTicks.forEach((tv) => {
+      if (tv < xMin || tv > xMax) return;
+      const x = xScale(tv);
+      const t = el("text", { x, y: H - M.b + 16, class: "chart-tick-label", "text-anchor": "middle" });
+      t.textContent = tv.toFixed(tv < 10 ? 1 : 0);
+      svg.appendChild(t);
+    });
+
+    svg.appendChild(el("line", { x1: M.l, x2: W - M.r, y1: M.t + plotH, y2: M.t + plotH, class: "chart-baseline" }));
+
+    if (opts.xLabel) {
+      const t = el("text", { x: M.l + plotW / 2, y: H - 2, class: "chart-axis-label", "text-anchor": "middle" });
+      t.textContent = opts.xLabel;
+      svg.appendChild(t);
+    }
+    if (opts.yLabel) {
+      const t = el("text", { x: -(M.t + plotH / 2), y: 12, class: "chart-axis-label", "text-anchor": "middle", transform: "rotate(-90)" });
+      t.textContent = opts.yLabel;
+      svg.appendChild(t);
+    }
+
+    function pathFor(yArr) {
+      return opts.xValues.map((xv, i) => `${i === 0 ? "M" : "L"}${xScale(xv).toFixed(2)},${yScale(yArr[i]).toFixed(2)}`).join(" ");
+    }
+    function bandPath(loArr, hiArr) {
+      const top = opts.xValues.map((xv, i) => `${i === 0 ? "M" : "L"}${xScale(xv).toFixed(2)},${yScale(hiArr[i]).toFixed(2)}`).join(" ");
+      const bot = opts.xValues.slice().reverse().map((xv, i) => {
+        const j = opts.xValues.length - 1 - i;
+        return `L${xScale(xv).toFixed(2)},${yScale(loArr[j]).toFixed(2)}`;
+      }).join(" ");
+      return top + " " + bot + " Z";
+    }
+
+    return { W, H, M, plotW, plotH, xScale, yScale, pathFor, bandPath, xMin, xMax, yMin, yMax };
+  }
+
+  function attachCrosshair(svg, ctx, getSeriesAtX, formatTip) {
+    const layer = el("g", { style: "pointer-events:none" });
+    svg.appendChild(layer);
+    const vline = el("line", { class: "chart-gridline", stroke: cssVar("--ink-3"), "stroke-dasharray": "3,3", y1: ctx.M.t, y2: ctx.M.t + ctx.plotH, opacity: 0 });
+    layer.appendChild(vline);
+    const dots = [];
+
+    svg.addEventListener("mousemove", (evt) => {
+      const rect = svg.getBoundingClientRect();
+      const scaleX = ctx.W / rect.width;
+      const mx = (evt.clientX - rect.left) * scaleX;
+      const frac = clamp((mx - ctx.M.l) / ctx.plotW, 0, 1);
+      const xv = ctx.xMin + frac * (ctx.xMax - ctx.xMin);
+      let idx = 0, best = Infinity;
+      volumes.forEach((v, i) => { const d = Math.abs(v - xv); if (d < best) { best = d; idx = i; } });
+      const x = ctx.xScale(volumes[idx]);
+      vline.setAttribute("x1", x); vline.setAttribute("x2", x); vline.setAttribute("opacity", 0.6);
+      dots.forEach(d => d.remove()); dots.length = 0;
+      const items = getSeriesAtX(idx);
+      items.forEach((it) => {
+        const dot = el("circle", { cx: x, cy: ctx.yScale(it.value), r: 3.5, fill: it.color, stroke: cssVar("--surface"), "stroke-width": 1.5 });
+        layer.appendChild(dot); dots.push(dot);
+      });
+      // tooltip is absolutely positioned with no positioned ancestor, so its
+      // containing block is the document -- anchor with page (not viewport) coords.
+      const screenX = rect.left + (x / ctx.W) * rect.width;
+      const screenY = rect.top + ctx.M.t;
+      tooltip.style.display = "block";
+      tooltip.style.left = (screenX + window.scrollX) + "px";
+      tooltip.style.top = (screenY + window.scrollY) + "px";
+      tooltip.innerHTML = formatTip(idx, items);
+    });
+    svg.addEventListener("mouseleave", () => { vline.setAttribute("opacity", 0); dots.forEach(d => d.remove()); dots.length = 0; tooltip.style.display = "none"; });
+  }
+
+  function legendRow(container, items) {
+    container.innerHTML = "";
+    items.forEach((it) => {
+      const div = document.createElement("div"); div.className = "legend-item";
+      const line = document.createElement("span");
+      line.className = it.dash ? "legend-line legend-dash" : "legend-line";
+      line.style.background = it.dash ? "none" : it.color;
+      line.style.color = it.color;
+      if (it.dash) line.style.backgroundImage = `linear-gradient(90deg, ${it.color} 60%, transparent 0%)`;
+      div.appendChild(line);
+      const label = document.createElement("span"); label.textContent = it.label;
+      div.appendChild(label);
+      container.appendChild(div);
+    });
+  }
+
+  // ================================================================== RISK EXPLORER
+  const heatCanvas = document.getElementById("heatmapCanvas");
+  const heatOverlay = document.getElementById("heatmapOverlay");
+  const hctx = heatCanvas.getContext("2d");
+
+  // Shared coordinate system for the heatmap: the canvas paints only the plot
+  // area (inset by HM.M from the full HM.W x HM.H viewBox) so the SVG overlay
+  // has room to draw axis titles/ticks in the margin instead of over the color field.
+  const HM = { W: 640, H: 340, M: { l: 62, r: 16, t: 10, b: 42 } };
+  const HM_plotW = HM.W - HM.M.l - HM.M.r, HM_plotH = HM.H - HM.M.t - HM.M.b;
+  heatCanvas.style.left = (HM.M.l / HM.W * 100) + "%";
+  heatCanvas.style.top = (HM.M.t / HM.H * 100) + "%";
+  heatCanvas.style.width = (HM_plotW / HM.W * 100) + "%";
+  heatCanvas.style.height = (HM_plotH / HM.H * 100) + "%";
+
+  function successToColor(p) {
+    // diverging: critical red (low) -> neutral cream (0.5) -> teal (high)
+    const critical = [178, 59, 59];
+    const neutral = [237, 234, 228];
+    const good = [8, 145, 160];
+    let c;
+    if (p < 0.5) { const t = p / 0.5; c = critical.map((v, i) => Math.round(lerp(v, neutral[i], t))); }
+    else { const t = (p - 0.5) / 0.5; c = neutral.map((v, i) => Math.round(lerp(v, good[i], t))); }
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+
+  function drawHeatmap() {
+    const grid = liveProbGrid;
+    const nY = priceLevels.length, nX = volumes.length;
+    const W = heatCanvas.width, H = heatCanvas.height;
+    const cellW = W / nX, cellH = H / nY;
+    for (let iy = 0; iy < nY; iy++) {
+      for (let ix = 0; ix < nX; ix++) {
+        hctx.fillStyle = successToColor(grid[iy][ix]);
+        // row 0 = lowest price -> should render at bottom
+        hctx.fillRect(ix * cellW, H - (iy + 1) * cellH, cellW + 1, cellH + 1);
+      }
+    }
+  }
+
+  function renderHeatmapOverlay() {
+    const svg = heatOverlay;
+    const { W, H, M } = HM;
+    const plotW = HM_plotW, plotH = HM_plotH;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    clearSvg(svg);
+    const xToPx = (v) => M.l + (v - volumes[0]) / (volumes[nRate - 1] - volumes[0]) * plotW;
+    const yToPx = (v) => M.t + plotH - (v - priceLevels[0]) / (priceMax - priceLevels[0]) * plotH;
+
+    // plot-area border, so the color field reads as a bounded chart
+    svg.appendChild(el("rect", { x: M.l, y: M.t, width: plotW, height: plotH, fill: "none", stroke: cssVar("--border"), "stroke-width": 1 }));
+
+    // budget dashed line
+    const by = yToPx(state.budget);
+    svg.appendChild(el("line", { x1: M.l, x2: M.l + plotW, y1: by, y2: by, stroke: "#ffffff", "stroke-width": 1.6, "stroke-dasharray": "5,4", opacity: 0.9 }));
+    // rate marker
+    const rx = xToPx(volumes[state.rateIdx]);
+    svg.appendChild(el("line", { x1: rx, x2: rx, y1: M.t, y2: M.t + plotH, stroke: "#ffffff", "stroke-width": 1, "stroke-dasharray": "2,3", opacity: 0.55 }));
+    const marker = el("circle", { cx: rx, cy: by, r: 6, fill: "none", stroke: "#ffffff", "stroke-width": 2.2 });
+    svg.appendChild(marker);
+    const marker2 = el("circle", { cx: rx, cy: by, r: 2.4, fill: "#ffffff" });
+    svg.appendChild(marker2);
+
+    // tick labels, drawn in the margins (outside the color field)
+    const xTicks = niceTicks(volumes[0], volumes[nRate-1], 6);
+    xTicks.forEach(tv => {
+      const x = xToPx(tv);
+      const t = el("text", { x, y: M.t + plotH + 14, class: "chart-tick-label", "text-anchor": "middle" });
+      t.textContent = tv.toFixed(1); svg.appendChild(t);
+    });
+    const yTicks = niceTicks(priceLevels[0], priceMax, 5);
+    yTicks.forEach(tv => {
+      const y = yToPx(tv);
+      const t = el("text", { x: M.l - 8, y: y + 3, class: "chart-tick-label", "text-anchor": "end" });
+      t.textContent = "$" + Math.round(tv); svg.appendChild(t);
+    });
+
+    // axis titles
+    const xLabel = el("text", { x: M.l + plotW / 2, y: H - 4, class: "chart-axis-label", "text-anchor": "middle" });
+    xLabel.textContent = "Production rate (million m³/yr)";
+    svg.appendChild(xLabel);
+    const yLabel = el("text", { x: -(M.t + plotH / 2), y: 14, class: "chart-axis-label", "text-anchor": "middle", transform: "rotate(-90)" });
+    yLabel.textContent = "Price threshold ($k/yr)";
+    svg.appendChild(yLabel);
+
+    // interaction: drag anywhere to set both sliders
+    svg.onmousemove = (evt) => {
+      if (evt.buttons !== 1) return; handleHeatmapPointer(evt);
+    };
+    svg.onmousedown = (evt) => { handleHeatmapPointer(evt); };
+  }
+  function handleHeatmapPointer(evt) {
+    const rect = heatOverlay.getBoundingClientRect();
+    const { W, H, M } = HM;
+    const px = (evt.clientX - rect.left) / rect.width * W;
+    const py = (evt.clientY - rect.top) / rect.height * H;
+    const fx = clamp((px - M.l) / HM_plotW, 0, 1);
+    const fy = clamp((py - M.t) / HM_plotH, 0, 1);
+    const vol = volumes[0] + fx * (volumes[nRate - 1] - volumes[0]);
+    let idx = 0, best = Infinity;
+    volumes.forEach((v, i) => { const d = Math.abs(v - vol); if (d < best) { best = d; idx = i; } });
+    const budget = priceLevels[0] + (1 - fy) * (priceMax - priceLevels[0]);
+    state.rateIdx = idx; state.budget = clamp(budget, priceLevels[0], priceMax);
+    rateSlider.value = String(idx);
+    budgetSlider.value = String(budgetToSlider(state.budget));
+    updateAll();
+  }
+
+
+  // ================================================================== DISTRIBUTION EXPLORER
+  function histBins(samples, lo, hi, nBins) {
+    const bins = new Array(nBins).fill(0);
+    const w = (hi - lo) / nBins;
+    samples.forEach((v) => { const i = clamp(Math.floor((v - lo) / w), 0, nBins - 1); bins[i]++; });
+    return bins.map(c => c / samples.length / w); // density
+  }
+
+  function renderDistribution() {
+    document.getElementById("distRateLabel").textContent = volumes[state.rateIdx].toFixed(2);
+    const svg = document.getElementById("histChart");
+    const postSamples = liveCostSamplesKusd[state.rateIdx];
+    const detVal = DATA.deterministic.cost_kusd[state.rateIdx] * elecCostRatio;
+
+    const sorted = postSamples.slice().sort((a,b)=>a-b);
+    const p = (q) => sorted[clamp(Math.round(q*(sorted.length-1)),0,sorted.length-1)];
+    let lo = Math.min(p(0.001), detVal), hi = Math.max(p(0.999), detVal);
+    const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+    lo = Math.max(0, lo);
+
+    const nBins = 34;
+    const postDensity = histBins(postSamples, lo, hi, nBins);
+
+    const W = 900, H = 260, M = { l: 54, r: 20, t: 14, b: 36 };
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    clearSvg(svg);
+    const plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+    const xScale = (v) => M.l + ((v - lo) / (hi - lo)) * plotW;
+    const maxDensity = Math.max(...postDensity) * 1.15 || 1;
+    const yScale = (v) => M.t + plotH - (v / maxDensity) * plotH;
+
+    const xTicks = niceTicks(lo, hi, 7);
+    xTicks.forEach(tv => {
+      const x = xScale(tv);
+      svg.appendChild(el("line", { x1: x, x2: x, y1: M.t, y2: M.t+plotH, class: "chart-gridline" }));
+      const t = el("text", { x, y: H - M.b + 16, class: "chart-tick-label", "text-anchor": "middle" });
+      t.textContent = "$" + tv.toFixed(tv < 10 ? 1 : 0); svg.appendChild(t);
+    });
+    svg.appendChild(el("line", { x1: M.l, x2: W-M.r, y1: M.t+plotH, y2: M.t+plotH, class: "chart-baseline" }));
+    const xl = el("text", { x: M.l + plotW/2, y: H-4, class:"chart-axis-label", "text-anchor":"middle" }); xl.textContent = "Annual cost ($k/yr)"; svg.appendChild(xl);
+    const yl = el("text", { x: -(M.t+plotH/2), y: 14, class:"chart-axis-label", "text-anchor":"middle", transform:"rotate(-90)" }); yl.textContent = "Probability density"; svg.appendChild(yl);
+
+    const binW = (hi - lo) / nBins;
+    function drawBars(density, color, opacity) {
+      density.forEach((d, i) => {
+        const x0 = xScale(lo + i * binW), x1 = xScale(lo + (i + 1) * binW);
+        const y0 = yScale(0), y1 = yScale(d);
+        svg.appendChild(el("rect", { x: x0 + 0.5, y: y1, width: Math.max(0, x1 - x0 - 1), height: Math.max(0, y0 - y1), fill: color, opacity }));
+      });
+    }
+    drawBars(postDensity, cssVar("--series-posterior"), 0.62);
+
+    const p10 = p(0.1), p50 = p(0.5), p90 = p(0.9);
+    [ [p10, "P10"], [p50, "P50"], [p90, "P90"] ].forEach(([v, label]) => {
+      const x = xScale(v);
+      svg.appendChild(el("line", { x1: x, x2: x, y1: M.t, y2: M.t+plotH, stroke: cssVar("--series-posterior"), "stroke-width": label==="P50"?1.6:1, "stroke-dasharray": label==="P50"?"none":"3,3", opacity: 0.8 }));
+    });
+    const detX = xScale(clamp(detVal, lo, hi));
+    svg.appendChild(el("line", { x1: detX, x2: detX, y1: M.t, y2: M.t+plotH, stroke: cssVar("--ref-line"), "stroke-width": 2.2, "stroke-dasharray": "6,4" }));
+    const detLabel = el("text", { x: detX, y: M.t + 12, class: "chart-tick-label", "text-anchor": "middle", fill: cssVar("--ref-line"), "font-weight": "600" });
+    detLabel.textContent = "Deterministic";
+    svg.appendChild(detLabel);
+
+    legendRow(document.getElementById("histLegend"), [
+      { color: cssVar("--series-posterior"), label: `Posterior (P10 $${fmt(p10,2)} · P50 $${fmt(p50,2)} · P90 $${fmt(p90,2)} k/yr)` },
+      { color: cssVar("--ref-line"), label: `Deterministic: $${fmt(detVal,2)} k/yr`, dash: true },
+    ]);
+  }
+
+  // ================================================================== RAW PUMP TEST DATA
+  function renderDrawdownChart() {
+    const svg = document.getElementById("drawdownChart");
+    const ts = DATA.timeseries;
+    const t = ts.obs_time_days;
+    const hasPP = ts.pp_lo_ft && ts.pp_hi_ft;
+    let allY = ts.obs_dd_ft.concat(ts.map_dd_ft);
+    if (hasPP) allY = allY.concat(ts.pp_lo_ft, ts.pp_hi_ft);
+    const yMin = Math.min(0, Math.min(...allY));
+    const yMax = Math.max(...allY) * 1.08;
+    const ctx = makeChart(svg, { xValues: t, yMin, yMax, xLabel: "Time (days)", yLabel: "Drawdown (ft)", width: 460, height: 260 });
+    if (hasPP) {
+      svg.appendChild(el("path", { d: ctx.bandPath(ts.pp_lo_ft, ts.pp_hi_ft), fill: cssVar("--series-posterior"), opacity: 0.16 }));
+    }
+    svg.appendChild(el("path", { d: ctx.pathFor(ts.map_dd_ft), fill: "none", stroke: cssVar("--ref-line"), "stroke-width": 1.8 }));
+    t.forEach((tv, i) => {
+      svg.appendChild(el("circle", { cx: ctx.xScale(tv), cy: ctx.yScale(ts.obs_dd_ft[i]), r: 1.8, fill: cssVar("--ink-2") }));
+    });
+    legendRow(document.getElementById("drawdownLegend"), [
+      { color: cssVar("--ink-2"), label: "Observed" },
+      { color: cssVar("--ref-line"), label: "Deterministic fit" },
+      ...(hasPP ? [{ color: cssVar("--series-posterior"), label: "MCMC 90% predictive band" }] : []),
+    ]);
+  }
+
+  function renderPumpingChart() {
+    const svg = document.getElementById("pumpingChart");
+    const ts = DATA.timeseries;
+    const steps = ts.q_steps;
+    const tEnd = Math.max(...ts.obs_time_days) * 1.02;
+    const rates = steps.map(s => s[1]);
+    const yMax = Math.max(...rates) * 1.15;
+    const ctx = makeChart(svg, { xValues: [0, tEnd], yMin: 0, yMax, xLabel: "Time (days)", yLabel: "Pumping rate (ft³/day)", width: 460, height: 260 });
+    let d = "";
+    for (let i = 0; i < steps.length; i++) {
+      const t0 = steps[i][0], q = steps[i][1];
+      const t1 = i + 1 < steps.length ? steps[i + 1][0] : tEnd;
+      const x0 = ctx.xScale(t0).toFixed(2), x1 = ctx.xScale(t1).toFixed(2), y = ctx.yScale(q).toFixed(2);
+      d += (i === 0 ? `M${x0},${ctx.yScale(0).toFixed(2)} L${x0},${y}` : `L${x0},${y}`) + ` L${x1},${y}`;
+    }
+    svg.appendChild(el("path", { d: d + ` L${ctx.xScale(tEnd).toFixed(2)},${ctx.yScale(0).toFixed(2)} Z`, fill: cssVar("--series-prior"), opacity: 0.14 }));
+    svg.appendChild(el("path", { d, fill: "none", stroke: cssVar("--series-prior"), "stroke-width": 2 }));
+  }
+
+  // ================================================================== DIAGNOSTICS
+  function renderDiagnostics() {
+    const q = DATA.qaqc;
+    document.getElementById("diagRmse").textContent = fmt(q.rmse_ft, 2);
+    document.getElementById("diagBias").textContent = (q.bias_ft>=0?"+":"") + fmt(q.bias_ft, 2);
+    document.getElementById("diagRelRmse").textContent = fmt(q.rel_rmse_pct, 1) + "%";
+    document.getElementById("diagMaxResid").textContent = fmt(q.max_abs_resid_ft, 2);
+    document.getElementById("diagStdResid").textContent = fmt(q.std_resid_ft, 2);
+    document.getElementById("diagCoverage").textContent = fmt(q.pp_coverage_pct, 1) + "%";
+    document.getElementById("coverageBarFill").style.width = clamp(q.pp_coverage_pct, 0, 100) + "%";
+  }
+
+  // ================================================================== POSTERIOR PARAMETER DISTRIBUTIONS
+  function drawMiniHist(svgId, samples, mapVal, fmtFn) {
+    const svg = document.getElementById(svgId);
+    const W = 220, H = 140, M = { l: 6, r: 6, t: 8, b: 18 };
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    clearSvg(svg);
+    const plotW = W - M.l - M.r, plotH = H - M.t - M.b;
+    let lo = Math.min(...samples, mapVal), hi = Math.max(...samples, mapVal);
+    const pad = (hi - lo) * 0.06 || Math.abs(lo || 1) * 0.06;
+    lo -= pad; hi += pad;
+    const nBins = 24;
+    const bins = new Array(nBins).fill(0);
+    const w = (hi - lo) / nBins;
+    samples.forEach(v => { const i = clamp(Math.floor((v - lo) / w), 0, nBins - 1); bins[i]++; });
+    const maxCount = Math.max(...bins) || 1;
+    const xScale = (v) => M.l + ((v - lo) / (hi - lo)) * plotW;
+    const yScale = (c) => M.t + plotH - (c / maxCount) * plotH;
+
+    bins.forEach((c, i) => {
+      const x0 = xScale(lo + i * w), x1 = xScale(lo + (i + 1) * w);
+      svg.appendChild(el("rect", { x: x0 + 0.3, y: yScale(c), width: Math.max(0, x1 - x0 - 0.6), height: Math.max(0, plotH + M.t - yScale(c)), fill: cssVar("--series-posterior"), opacity: 0.65 }));
+    });
+    const mx = xScale(clamp(mapVal, lo, hi));
+    svg.appendChild(el("line", { x1: mx, x2: mx, y1: M.t, y2: M.t + plotH, stroke: cssVar("--ref-line"), "stroke-width": 1.8, "stroke-dasharray": "5,3" }));
+
+    const tLo = el("text", { x: M.l, y: H - 4, class: "chart-tick-label", "text-anchor": "start" }); tLo.textContent = fmtFn(lo); svg.appendChild(tLo);
+    const tHi = el("text", { x: W - M.r, y: H - 4, class: "chart-tick-label", "text-anchor": "end" }); tHi.textContent = fmtFn(hi); svg.appendChild(tHi);
+  }
+
+  function renderParamHistograms() {
+    const p = DATA.posterior_params;
+    const mp = DATA.meta.map_params;
+    drawMiniHist("paramS", p.S, mp.S, (v) => v.toFixed(3));
+    drawMiniHist("paramT", p.T_ft2_per_day, mp.T_ft2_per_day, (v) => v.toFixed(0));
+    drawMiniHist("paramLnC", p.ln_C, mp.ln_C, (v) => v.toFixed(1));
+    drawMiniHist("paramP", p.p_exponent, mp.p_exponent, (v) => v.toFixed(2));
+  }
+
+  // ================================================================== COST & WELL ASSUMPTIONS
+  function renderAssumptionsTable() {
+    const m = DATA.meta;
+    const elecNote = Math.abs(state.elecCost - m.electricity_cost_usd_per_kwh) > 1e-9
+      ? ` (base case: $${m.electricity_cost_usd_per_kwh}/kWh)` : "";
+    const rows = [
+      ["Electricity cost", `$${state.elecCost.toFixed(3)}/kWh${elecNote}`],
+      ["Pump efficiency", `${Math.round(m.pump_efficiency * 100)}%`],
+      ["Pump duration", `${m.pump_duration_days} days/episode`],
+      ["Pump hours per year", `${m.pump_hours_per_year.toLocaleString()} hr/yr`],
+      ["Well radius", `${m.well_radius_ft} ft`],
+      ["Screened interval", `${m.screened_interval_ft} ft`],
+      ["Depth to water", `${m.depth_to_water_ft} ft`],
+      ["Total well depth", `${m.total_well_depth_ft} ft`],
+      ["Piping diameter", `${m.piping_diameter_ft} ft`],
+      ["Hazen-Williams C", `${m.hazen_williams_c}`],
+      ["Gravel-pack porosity", `${m.porosity}`],
+    ];
+    const tbody = document.querySelector("#assumptionsTable tbody");
+    tbody.innerHTML = "";
+    rows.forEach(([label, value]) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `<td>${label}</td><td>${value}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ================================================================== SHARED UPDATE
+  function updateStats() {
+    const r = state.rateIdx;
+    document.getElementById("rateValue").textContent = volumes[r].toFixed(2);
+    document.getElementById("budgetValue").textContent = fmt(state.budget, 0);
+    document.getElementById("elecCostValue").textContent = state.elecCost.toFixed(3);
+    document.getElementById("statCost").textContent = "$" + fmt(DATA.posterior.cost_deciles_kusd.p50[r] * elecCostRatio, 1) + "k";
+    document.getElementById("statEnergy").textContent = fmt(DATA.posterior.energy_deciles_mwh.p50[r], 1) + " MWh";
+    const p = successProbAt(r, state.budget);
+    document.getElementById("statProb").textContent = fmtPct(p);
+    document.getElementById("statRisk").textContent = fmtPct(1 - p);
+    const probTile = document.getElementById("statProbTile");
+    const riskTile = document.getElementById("statRiskTile");
+    probTile.classList.toggle("good", p >= 0.6);
+    probTile.classList.toggle("critical", p < 0.3);
+    riskTile.classList.toggle("critical", (1 - p) >= 0.4);
+    riskTile.classList.toggle("good", (1 - p) < 0.15);
+  }
+
+  function updateAll() {
+    updateStats();
+    renderHeatmapOverlay();
+    renderDistribution();
+  }
+
+  rateSlider.addEventListener("input", () => { state.rateIdx = parseInt(rateSlider.value, 10); updateAll(); });
+  budgetSlider.addEventListener("input", () => { state.budget = sliderToBudget(parseFloat(budgetSlider.value)); updateAll(); });
+  elecCostSlider.addEventListener("input", () => {
+    state.elecCost = parseFloat(elecCostSlider.value);
+    recomputeLiveProbGrid();
+    // Price axis and the budget slider are untouched here on purpose: a budget doesn't
+    // move just because an electricity-cost assumption changes.
+    drawHeatmap();
+    updateAll();
+    renderAssumptionsTable();
+  });
+  window.addEventListener("resize", () => { renderHeatmapOverlay(); });
+
+  // ---- tabs
+  document.querySelectorAll(".tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(b => { b.classList.remove("active"); b.setAttribute("aria-selected","false"); });
+      btn.classList.add("active"); btn.setAttribute("aria-selected","true");
+      document.querySelectorAll(".panel").forEach(p => p.hidden = true);
+      document.querySelector(`.panel[data-panel="${btn.dataset.tab}"]`).hidden = false;
+      if (btn.dataset.tab === "risk") renderHeatmapOverlay();
+    });
+  });
+
+  selectWell(ALL.wells[defaultIdx]);
+})();
+</script>
